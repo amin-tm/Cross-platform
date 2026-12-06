@@ -6,8 +6,9 @@
 @font-face{font-family:IranYekan;src:url('/fonts/IRANYEKANBLACKFANUM.woff2') format('woff2');font-style:normal;font-weight:850;font-display:swap}
 
 :root{--primary:#5754e8;--primary-hover:#4945d5;--primary-light:#efeeff;--ink:#282d43;--muted:#9094a6;--border:#e9ebf2;--surface:#f7f8fc;--navy:#252b45;--green:#329e82}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
+*{box-sizing:border-box;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+html{scroll-behavior:smooth;overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
 body{margin:0;background:var(--surface);color:var(--ink);font-family:IranYekan,Arial,sans-serif;font-size:14px;line-height:1.8;-webkit-font-smoothing:antialiased}
 body{-webkit-user-select:none;user-select:none}
 :is(input,textarea):not([readonly]),[contenteditable="true"]{-webkit-user-select:text;user-select:text}
@@ -44,7 +45,7 @@ svg{flex-shrink:0}
 .text-button.muted:hover{color:var(--primary)}
 .spin{animation:spin 1.3s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@keyframes fade-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 3px #7cd6b814}50%{box-shadow:0 0 0 6px #7cd6b814}}
 
 /* A quiet, permanent home for the navigation. */
@@ -158,7 +159,7 @@ svg{flex-shrink:0}
 .selected-header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ebe9f6;padding-bottom:13px;gap:8px}
 .selected-header>span{display:flex;align-items:center;gap:7px;font-size:10.5px;color:#76718c}
 .selected-header .text-button{font-size:9px;gap:4px}
-.upload-file-list{max-height:203px;overflow:auto;margin-top:8px;scrollbar-width:thin;scrollbar-color:#dad6ef transparent}
+.upload-file-list{max-height:203px;overflow-x:hidden;overflow-y:auto;margin-top:8px}
 .upload-file{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #efedf6;min-width:0}
 .upload-file:last-child{border-bottom:0}
 .file-glyph{width:37px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0}
@@ -315,7 +316,7 @@ svg{flex-shrink:0}
 .result-check{width:43px;height:43px;border-radius:12px;background:#eef8f3;color:#68af97;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .result-heading h2{font-size:15px;font-weight:600;color:#4a4964}
 .result-heading p{font-size:9px;color:#a19daf;margin-top:4px}
-.download-file-list{margin:20px 0;max-height:250px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#dad6ef transparent}
+.download-file-list{margin:20px 0;max-height:250px;overflow-x:hidden;overflow-y:auto}
 .download-file{display:flex;gap:10px;align-items:center;border:1px solid #edebf5;background:#fdfcff;border-radius:9px;padding:10px;margin-bottom:8px}
 .download-file:last-child{margin-bottom:0}
 .download-file .file-glyph{width:34px;height:35px}
@@ -369,8 +370,8 @@ svg{flex-shrink:0}
 .guide-note{display:flex;align-items:center;justify-content:center;gap:7px;font-size:9px;color:#b1a6bf;margin-top:24px}
 
 /* Small, accessible dialogs and restrained feedback. */
-.modal-backdrop{position:fixed;inset:0;z-index:100;background:#20243c65;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:24px;animation:fade-in .15s ease}
-.modal{width:100%;max-width:430px;background:#fff;border:1px solid #f1eef9;border-radius:17px;padding:24px;box-shadow:0 25px 90px #15183024;max-height:90dvh;overflow-y:auto;animation:fade-in .2s ease}
+.modal-backdrop{position:fixed;inset:0;z-index:100;background:#20243c65;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;animation:fade-in .15s ease}
+.modal{width:100%;max-width:430px;background:#fff;border:1px solid #f1eef9;border-radius:17px;padding:24px;box-shadow:0 25px 90px #15183024;max-height:90dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;animation:fade-in .2s ease}
 .modal-wide{max-width:520px}
 .modal-header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:17px}
 .modal-header h2{font-size:17px;font-weight:600;color:#565069}
@@ -679,7 +680,7 @@ svg{flex-shrink:0}
 
 /* Transfer interaction feedback */
 @keyframes transfer-enter {
-  from { opacity: 0; transform: translateY(7px); }
+  from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes transfer-confirm {
@@ -729,7 +730,7 @@ svg{flex-shrink:0}
   .transfer-link-page * { animation: none !important; transition: none !important; }
 }
 
-.share-link-result { display: grid; gap: 12px; }
+.share-link-result { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; touch-action: pan-y pinch-zoom; }
 .share-url-value {
   min-width: 0;
   flex: 1;
@@ -1282,7 +1283,7 @@ font-size: 13px;
 .transfer-home .transfer-grid { min-height: 0; margin: 0; }
 .transfer-workspace { min-height: 0; max-height: 100%; align-content: start; }
 .transfer-card, .transfer-home .transfer-card-body { min-height: 0; }
-.transfer-home .transfer-card-body { overflow: auto; overscroll-behavior: contain; }
+.transfer-home .transfer-card-body { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .transfer-intro-copy { min-width: 0; }
 .transfer-home .transfer-grid:has(.text-composer) :is(.transfer-workspace,.transfer-card) { height: 100%; }
 .transfer-home .transfer-grid:has(.text-composer) .transfer-workspace { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
@@ -1345,7 +1346,7 @@ font-size: 13px;
 .share-link-result { gap: 8px; padding: 0; }
 .transfer-card:has(.share-link-result) .transfer-intro p { display: none; }
 .share-link-result .share-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.share-link-result .share-actions .button { padding-inline: 6px; gap: 5px; font-size: 12px; }
+.share-link-result .share-actions .button { min-width: 0; padding-inline: 6px; gap: 5px; font-size: 12px; }
 .button.new-transfer-button {
   width: 100%;
   min-height: 46px;
@@ -1393,7 +1394,8 @@ font-size: 13px;
     flex-direction: column;
     min-height: 0;
     max-height: 100%;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   .shared-card > .shared-card-heading, .shared-card .uploader-footer { flex-shrink: 0; }
   .transfer-link-page .shared-card :is(.uploader,.upload-dropzone,.selected-files,.download-panel,.shared-sent,.shared-loading,.shared-error) {

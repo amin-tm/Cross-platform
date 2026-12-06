@@ -53,9 +53,12 @@ export async function createUploadTicket(transferId: string, fileId: string) {
 export async function createDownloadUrl(transferId: string, fileId: string, filename: string, expiresIn = 60) {
   const { data, error } = await supabaseAdmin().storage
     .from(STORAGE_BUCKET)
-    .createSignedUrl(storagePath(transferId, fileId), expiresIn, { download: filename });
+    .createSignedUrl(storagePath(transferId, fileId), expiresIn);
   if (error || !data) throw new Error(error?.message || "Failed to create signed download URL");
-  return data.signedUrl;
+  const signedUrl = new URL(data.signedUrl);
+  // Set the name after signing because the SDK escapes generated URLs.
+  signedUrl.searchParams.set("download", filename);
+  return signedUrl.href;
 }
 
 export async function deleteStoredFiles(transferId: string, fileIds: string[]) {

@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         collectShare(getIntent());
         webView = new WebView(this);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setVerticalScrollBarEnabled(false);
         setContentView(webView);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);

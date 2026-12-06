@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
 const base = process.env.TEST_URL || 'http://127.0.0.1:3000';
+const originalFilename = 'یادداشت پروژه (نسخه ۲) #۱ + ۱۰۰%.txt';
 await mkdir('artifacts', { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
 const desktop = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -15,7 +16,7 @@ assert.match(await page.getByRole('region', { name: 'کد اتصال', exact: tr
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-await page.locator('input[type=file]').setInputFiles({ name: 'project-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('A working file transfer from the browser.') });
+await page.locator('input[type=file]').setInputFiles({ name: originalFilename, mimeType: 'text/plain', buffer: Buffer.from('A working file transfer from the browser.') });
 await page.getByRole('button', { name: 'ارسال فایل‌ها', exact: false }).click();
 await page.getByText('فایل‌ها با موفقیت ارسال شدند!').waitFor();
 await page.getByRole('region', { name: 'کد دریافت', exact: true }).getByText(/این کد را به گیرنده بدهید/).waitFor();
@@ -88,13 +89,17 @@ assert.equal(await mobileNav.getByRole('button', { name: 'تاریخچه' }).get
 
 const historyResponse = await desktop.request.get(`${base}/api/transfers`);
 const history = await historyResponse.json();
-const sentTransfer = history.transfers.find((item) => item.kind === 'send');
+const sentTransfer = history.transfers.find((item) => item.kind === 'send' && item.files.some((file) => file.name === originalFilename));
+assert(sentTransfer);
 await phonePage.goto(`${base}/r/${sentTransfer.code}`);
 await phonePage.getByText('فایل‌ها آمادهٔ دریافت‌اند').waitFor();
 await phonePage.screenshot({ path: 'artifacts/phone-download.png', fullPage: true });
 assert.equal(await phonePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
 const download = await phone.request.get(`${base}/api/transfers/${sentTransfer.code}/download?file=${sentTransfer.files[0].id}`);
 assert.equal((await download.body()).toString(), 'A working file transfer from the browser.');
+const browserDownload = phonePage.waitForEvent('download');
+await phonePage.getByRole('link', { name: `دریافت ${originalFilename}`, exact: true }).click();
+assert.equal((await browserDownload).suggestedFilename(), originalFilename);
 for (const item of history.transfers) await desktop.request.delete(`${base}/api/transfers/${item.code}`);
 assert.deepEqual(errors, []);
 await browser.close();

@@ -97,8 +97,8 @@ export function TransferSuccess({ transfer, origin, onCopy, onReset }: {
         <span className="share-url-value" dir="ltr" title={url}>{url}</span>
       </div>
       <div className="share-actions">
-        <button className="button button-outline" onClick={() => onCopy(url)}><Copy size={16}/>کپی لینک دریافت</button>
-        <button className="button button-outline" onClick={share}><Share2 size={17}/>اشتراک‌گذاری لینک</button>
+        <button className="button button-outline" aria-label="کپی لینک دریافت" onClick={() => onCopy(url)}><Copy size={16}/>کپی لینک</button>
+        <button className="button button-outline" aria-label="اشتراک‌گذاری لینک" onClick={share}><Share2 size={17}/>اشتراک لینک</button>
       </div>
       <button type="button" className="button new-transfer-button" onClick={onReset}><Plus size={18} aria-hidden="true"/>{isText ? "ارسال متن جدید" : "انتقال جدید"}</button>
     </div>

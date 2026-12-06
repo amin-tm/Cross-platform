@@ -65,7 +65,7 @@ export function Modal({ title, children, onClose, wide = false, sheet = false }:
     document.body.style.overflow = "hidden";
     const node = ref.current;
     const focusable = () => node?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, textarea, select, [tabindex="0"]');
-    focusable()?.[0]?.focus();
+    focusable()?.[0]?.focus({ preventScroll: true });
     const keyHandler = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key === "Tab") {
@@ -78,7 +78,11 @@ export function Modal({ title, children, onClose, wide = false, sheet = false }:
       }
     };
     document.addEventListener("keydown", keyHandler);
-    return () => { document.body.style.overflow = oldOverflow; document.removeEventListener("keydown", keyHandler); previous?.focus(); };
+    return () => {
+      document.body.style.overflow = oldOverflow;
+      document.removeEventListener("keydown", keyHandler);
+      previous?.focus({ preventScroll: true });
+    };
   }, [onClose]);
   return <div className={`modal-backdrop ${sheet ? "modal-sheet-backdrop" : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal ${wide ? "modal-wide" : ""} ${sheet ? "modal-sheet" : ""}`} ref={ref} role="dialog" aria-modal="true" aria-label={title}><div className="modal-header"><h2>{title}</h2><button className="icon-button" aria-label="بستن پنجره" onClick={onClose}><X size={20}/></button></div>{children}</div></div>;
 }
