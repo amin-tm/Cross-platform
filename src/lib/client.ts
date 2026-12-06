@@ -11,18 +11,24 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
 
 export async function copyText(text: string) {
   if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch { /* The browser may deny the Clipboard API inside a preview. */ }
   }
+  const previous = document.activeElement;
   const field = document.createElement("textarea");
   field.value = text;
   field.style.position = "fixed";
   field.style.opacity = "0";
   document.body.appendChild(field);
-  field.select();
-  const copied = document.execCommand("copy");
-  field.remove();
-  if (!copied) throw new Error("کپی خودکار ممکن نیست. لینک را به‌صورت دستی انتخاب کنید.");
+  try {
+    field.select();
+    if (!document.execCommand("copy")) throw new Error("کپی انجام نشد. دوباره تلاش کنید.");
+  } finally {
+    field.remove();
+    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+  }
 }
 
 let pendingTransfer: Promise<Transfer> | undefined;
@@ -60,7 +66,7 @@ export type UploadAttempt = {
   stored?: boolean;
 };
 
-export type UploadPhase = "preparing" | "uploading" | "verifying";
+export type UploadPhase = "preparing" | "uploading" | "resuming" | "verifying";
 
 export const RESUMABLE_CHUNK_SIZE = 6 * 1024 * 1024;
 
@@ -73,6 +79,7 @@ async function uploadResumable(
   { path, token, resumable }: UploadTicket["upload"],
   attempt: UploadAttempt,
   onProgress: (loaded: number) => void,
+  onPhase: (phase: UploadPhase) => void,
   signal: AbortSignal,
 ) {
   if (!resumable) throw new Error("ارسال قابل‌ادامه در دسترس نیست.");
@@ -98,12 +105,24 @@ async function uploadResumable(
       onUploadUrlAvailable() {
         attempt.uploadUrl = upload.url ?? undefined;
       },
-      onProgress,
+      onBeforeRequest(request) {
+        onPhase(request.getMethod() === "HEAD" ? "resuming" : "uploading");
+      },
+      onAfterResponse(request, response) {
+        const status = response.getStatus();
+        if (request.getMethod() !== "HEAD" || status < 200 || status >= 300) return;
+        const offset = Number.parseInt(response.getHeader("Upload-Offset") ?? "", 10);
+        if (Number.isSafeInteger(offset) && offset >= 0) onProgress(offset);
+      },
+      // Bytes sent by the browser can be retransmitted. Count them when storage accepts the chunk.
+      onChunkComplete(_chunkSize, bytesAccepted) {
+        onProgress(bytesAccepted);
+      },
       onError(error) {
         signal.removeEventListener("abort", abort);
         const status = "originalResponse" in error ? error.originalResponse?.getStatus() : undefined;
         reject(new Error(status
-          ? `ارسال فایل کامل نشد (خطای ${status}). دوباره تلاش کنید.`
+          ? `ارسال فایل کامل نشد (خطای ${status.toLocaleString("fa-IR")}). دوباره تلاش کنید.`
           : "اتصال هنگام ارسال فایل قطع شد. دوباره تلاش کنید تا ارسال ادامه پیدا کند."));
       },
       onSuccess() {
@@ -133,8 +152,8 @@ function uploadToSupabase(file: File, signedUrl: string, onProgress: (loaded: nu
     xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded); };
     xhr.onload = () => {
       cleanup();
-      if (xhr.status >= 200 && xhr.status < 300) { onProgress(file.size); resolve(); }
-      else reject(new Error(`آپلود انجام نشد (${xhr.status}). دوباره تلاش کنید.`));
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`آپلود انجام نشد (خطای ${xhr.status.toLocaleString("fa-IR")}). دوباره تلاش کنید.`));
     };
     xhr.onerror = () => { cleanup(); reject(new Error("اتصال به فضای ذخیره‌سازی قطع شد. دوباره تلاش کنید.")); };
     xhr.ontimeout = () => { cleanup(); reject(new Error("ارسال بیش از حد طول کشید. دوباره تلاش کنید.")); };
@@ -167,9 +186,11 @@ export async function uploadFile(
   });
   if (!attempt.stored) {
     onPhase("uploading");
-    const reportProgress = (loaded: number) => onProgress(Math.min(loaded, file.size));
+    const reportProgress = (loaded: number) => {
+      if (!signal.aborted) onProgress(Math.min(loaded, file.size));
+    };
     if (file.size > RESUMABLE_CHUNK_SIZE && ticket.upload.resumable) {
-      await uploadResumable(file, ticket.upload, attempt, reportProgress, signal);
+      await uploadResumable(file, ticket.upload, attempt, reportProgress, onPhase, signal);
     } else {
       await uploadToSupabase(file, ticket.upload.signedUrl, reportProgress, signal);
     }

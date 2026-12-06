@@ -34,7 +34,11 @@ export function formatSize(bytes: number): string {
 }
 
 export function normalizeCode(value: string): string {
-  return value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/\D/g, "").slice(0, 6);
+  return toLatinDigits(value).replace(/\D/g, "").slice(0, 6);
+}
+
+export function toPersianDigits(value: string): string {
+  return value.replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 }
 
 /** Persian/Arabic digits → Latin, so phone input works with any keyboard layout. */

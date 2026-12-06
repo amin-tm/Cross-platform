@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { File, FileArchive, FileImage, FileText, Film, Music, X } from "lucide-react";
+import { Copy, File, FileArchive, FileImage, FileText, Film, Music, X } from "lucide-react";
+import { toPersianDigits } from "@/lib/shared";
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={`brand ${compact ? "brand-compact" : ""}`}><span className="brand-mark"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M9 27V19C9 12.5 13.5 8 20 8s11 4.5 11 11v8" stroke="currentColor" strokeWidth="4.3" strokeLinecap="round"/><path d="M16 27v-8a4 4 0 0 1 8 0v8" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/><circle cx="9" cy="33" r="2.1" fill="#b9eae0"/><circle cx="31" cy="33" r="2.1" fill="#b9eae0"/></svg></span><div><span className="brand-name">پُل<span className="brand-dot">.</span></span>{!compact && <span className="brand-subtitle">فاصله‌ها را بردار</span>}</div></div>;
@@ -26,6 +27,28 @@ export function FileGlyph({ name, size = 21 }: { name: string; size?: number }) 
   const document = /^(pdf|doc|docx|txt|xlsx|pptx)$/.test(ext);
   const Icon = image ? FileImage : video ? Film : audio ? Music : archive ? FileArchive : document ? FileText : File;
   return <span className={`file-glyph ${image ? "file-image" : video ? "file-video" : audio ? "file-audio" : archive ? "file-archive" : "file-document"}`}><Icon size={size} strokeWidth={1.7}/></span>;
+}
+
+export function TransferCode({ code, label, instructions, caption, onCopy }: {
+  code: string;
+  label: string;
+  instructions: string;
+  caption?: string;
+  onCopy: (value: string) => void;
+}) {
+  const displayCode = toPersianDigits(code);
+  return (
+    <section className="transfer-code" aria-label={label}>
+      <header className="transfer-code-heading"><h3>{label}</h3>{caption && <small>{caption}</small>}</header>
+      <p>{instructions}</p>
+      <div className="transfer-code-value">
+        <b dir="ltr">{displayCode.slice(0, 3)} {displayCode.slice(3)}</b>
+        <button type="button" className="button button-primary" aria-label={`کپی ${label}`} onClick={() => onCopy(displayCode)}>
+          <Copy size={17} aria-hidden="true"/>کپی کد
+        </button>
+      </div>
+    </section>
+  );
 }
 
 export function Modal({ title, children, onClose, wide = false, sheet = false }: {

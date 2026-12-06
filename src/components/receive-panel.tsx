@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   CircleAlert,
-  Download,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -13,11 +12,10 @@ import {
   Check,
 } from "lucide-react";
 import { api, copyText } from "@/lib/client";
-import { normalizeCode, type Transfer } from "@/lib/shared";
+import { normalizeCode, toLatinDigits, toPersianDigits, type Transfer } from "@/lib/shared";
 import { TransferDownloads } from "@/components/transfer-downloads";
 
-export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | "connect" }) {
-  const connecting = mode === "connect";
+export default function ReceivePanel() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -70,16 +68,12 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
         return;
       }
 
-      if (connecting) {
-        setError("این کد برای ارسال به کامپیوتر فعال نیست. کد تازه‌ای از کامپیوتر بگیرید.");
-        return;
-      }
       setTransfer(result);
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "کد دریافت معتبر نیست."
+          : "کد اتصال معتبر نیست."
       );
     } finally {
       setLoading(false);
@@ -112,29 +106,14 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
     return (
       <div className="receive-result">
         {isText ? (
-          <div style={{ width: "100%" }}>
-            <h3 style={{ marginBottom: 12 }}>
-              متن دریافت‌شده
-            </h3>
-
-            <textarea
-              className="form-textarea"
-              value={transfer.textContent ?? ""}
-              readOnly
-              dir="auto"
-              rows={10}
-              style={{
-                width: "100%",
-                resize: "vertical",
-                userSelect: "text",
-              }}
-            />
+          <div className="received-message">
+            <h3 id="received-message-title">متن دریافت‌شده</h3>
+            <div className="received-text" role="region" aria-labelledby="received-message-title" dir="auto" tabIndex={0}>{transfer.textContent}</div>
 
             <button
               type="button"
               className="button button-primary"
               onClick={copyReceivedText}
-              style={{ marginTop: 12, width: "100%" }}
             >
               {copied ? (
                 <Check size={17} />
@@ -156,11 +135,10 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
         )}
 
         <button
-          className="text-button"
+          className="transfer-back"
           onClick={reset}
         >
-          دریافت با کد دیگر
-          <ArrowLeft size={15} />
+          <ArrowLeft size={15} aria-hidden="true"/><span>کد دیگر</span>
         </button>
       </div>
     );
@@ -175,19 +153,18 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
 
         <h3>منتظر فایل‌های فرستنده هستیم</h3>
         <p>
-          به محض پایان ارسال، فایل‌ها همین‌جا ظاهر می‌شوند.
+          فایل‌ها پس از ارسال نمایش داده می‌شوند.
         </p>
 
         <span className="waiting-code" dir="ltr">
-          {transfer.code}
+          {toPersianDigits(transfer.code)}
         </span>
 
         <button
-          className="text-button"
+          className="transfer-back"
           onClick={reset}
         >
-          وارد کردن کد دیگر
-          <ArrowLeft size={15} />
+          <ArrowLeft size={15} aria-hidden="true"/><span>کد دیگر</span>
         </button>
 
         {error && (
@@ -203,31 +180,29 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
         <KeyRound size={31} strokeWidth={1.6} />
       </div>
 
-      <h3>{connecting ? "اتصال به کامپیوتر" : "دریافت با کد اتصال"}</h3>
+      <h3>ورود کد اتصال</h3>
 
       <p>
-        {connecting
-          ? "کد ۶ رقمی روی کامپیوتر را وارد کنید تا بتوانید فایل‌ها را بفرستید."
-          : "کد ۶ رقمی فرستنده را وارد کنید تا فایل یا متن را ببینید."}
+        کد ۶ رقمی روی کامپیوتر یا کدی را که فرستنده به شما داده وارد کنید.
       </p>
 
       <label
         htmlFor="receive-code"
-        className="visually-hidden"
+        className="receive-code-label"
       >
-        {connecting ? "کد ۶ رقمی کامپیوتر" : "کد ۶ رقمی دریافت یا لینک انتقال"}
+        کد اتصال
       </label>
 
       <input
         className="receive-code-input"
         id="receive-code"
-        value={code}
+        value={toPersianDigits(code)}
         placeholder="— — — — — —"
         inputMode="numeric"
         autoComplete="off"
         dir="ltr"
         onChange={(event) => {
-          const value = event.target.value;
+          const value = toLatinDigits(event.target.value);
           const linkCode = value.match(/\/r\/(\d{6})/);
 
           setCode(
@@ -238,7 +213,6 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
 
           setError("");
         }}
-        autoFocus
       />
 
       <button
@@ -249,9 +223,9 @@ export default function ReceivePanel({ mode = "receive" }: { mode?: "receive" | 
         {loading ? (
           <LoaderCircle size={17} className="spin" />
         ) : (
-          <Download size={17} />
+          <ArrowLeft size={17} />
         )}
-        {connecting ? "اتصال" : "دریافت"}
+        ادامه
       </button>
 
       {error && (

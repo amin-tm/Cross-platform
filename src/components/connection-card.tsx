@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Copy, Download, Link2, LoaderCircle, RefreshCw, ScanLine, Smartphone } from "lucide-react";
+import { Check, Download, Link2, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
 import QRImage from "@/components/qr-code";
-import { FileGlyph } from "@/components/ui";
+import { FileGlyph, TransferCode } from "@/components/ui";
 import { formatSize, type Transfer } from "@/lib/shared";
 
 type ConnectionCardProps = {
@@ -21,14 +21,14 @@ export default function ConnectionCard({ inbox, origin, error, onRefresh, onCopy
   const status = ready ? "آمادهٔ دریافت" : error ? "اتصال برقرار نشد" : connected ? "گوشی متصل شد" : inbox ? "منتظر گوشی" : "در حال ساخت کد";
 
   return (
-    <section className="connection-card pairing-card" id="quick-connect" aria-labelledby="pairing-title">
+    <section className="connection-card pairing-card" id="quick-connect" aria-labelledby="pairing-title" data-ready={ready}>
       <div className="pairing-top">
         <span className="pairing-device"><Smartphone size={21} aria-hidden="true"/></span>
-        <span className="pairing-status" role="status"><span/>{status}</span>
+        <span className="pairing-status" data-state={error && !ready ? "error" : ready || connected ? "ready" : "waiting"} role="status"><span/>{status}</span>
       </div>
       <h2 id="pairing-title">دریافت از گوشی</h2>
       <p className="connection-description">
-        {ready ? "فایل‌های رسیده را همین‌جا دانلود کنید." : "دوربین گوشی را باز کنید و QR را اسکن کنید."}
+        {ready ? "فایل‌های رسیده آمادهٔ دانلودند." : "با کد اتصال یا QR از گوشی بفرستید."}
       </p>
       {ready ? (
         <div className="pairing-received">
@@ -57,17 +57,21 @@ export default function ConnectionCard({ inbox, origin, error, onRefresh, onCopy
         </div>
       ) : (
         <>
-          <div className="pairing-qr">
-            {url ? <QRImage value={url} size={168}/> : <LoaderCircle size={28} className="spin" aria-hidden="true"/>}
-          </div>
-          <div className="pairing-code-label"><ScanLine size={15}/>کد اتصال</div>
-          <div className="connection-code pairing-code">
-            <b dir="ltr">{inbox?.code ?? "••••••"}</b>
-            <button className="pairing-icon-button" type="button" disabled={!inbox} onClick={() => inbox && onCopy(inbox.code)} aria-label="کپی کد اتصال"><Copy size={17}/></button>
-          </div>
-          <div className="pairing-actions">
-            <button className="pairing-action" type="button" disabled={!url} onClick={() => onCopy(url)}><Link2 size={17}/>کپی لینک اتصال</button>
-            <button className="pairing-icon-button" type="button" disabled={!inbox} onClick={onRefresh} aria-label="ساخت کد اتصال جدید" title="کد اتصال جدید"><RefreshCw size={17}/></button>
+          {inbox && <TransferCode
+            code={inbox.code}
+            label="کد اتصال"
+            instructions="این کد را در «ورود کد اتصال» گوشی بزنید."
+            onCopy={onCopy}
+          />}
+          <div className="pairing-tools">
+            <div className="pairing-qr">
+              {url ? <QRImage value={url} size={132}/> : <LoaderCircle size={28} className="spin" aria-hidden="true"/>}
+            </div>
+            {url && <p className="pairing-scan-hint">یا QR را با دوربین گوشی اسکن کنید.</p>}
+            <div className="pairing-actions">
+              <button className="pairing-action" type="button" disabled={!url} onClick={() => onCopy(url)}><Link2 size={17}/>کپی لینک اتصال</button>
+              <button className="pairing-icon-button" type="button" disabled={!inbox} onClick={onRefresh} aria-label="ساخت کد اتصال جدید" title="کد اتصال جدید"><RefreshCw size={17}/></button>
+            </div>
           </div>
         </>
       )}

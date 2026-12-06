@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Clock3, Copy, Download, Link2, LoaderCircle, LockKeyhole, Share2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Clock3, Copy, Download, Link2, LoaderCircle, LockKeyhole, Plus, Share2 } from "lucide-react";
 import { formatSize, type Transfer, type TransferFile } from "@/lib/shared";
-import { FileGlyph } from "@/components/ui";
+import { FileGlyph, TransferCode } from "@/components/ui";
 
 async function triggerBrowserDownload(url: string, filename: string, index: number) {
   const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok) throw new Error(`Download failed (${response.status})`);
+  if (!response.ok) throw new Error(`دانلود انجام نشد (خطای ${response.status.toLocaleString("fa-IR")}).`);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -57,6 +57,14 @@ export function TransferSuccess({ transfer, origin, onCopy, onReset }: {
 }) {
   const url = `${origin}/r/${transfer.code}`;
   const isText = transfer.textContent !== null;
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const heading = resultHeading.current;
+    if (!heading || heading.closest('[role="dialog"]')) return;
+    heading.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+
   async function share() {
     try {
       if (navigator.share) {
@@ -74,23 +82,25 @@ export function TransferSuccess({ transfer, origin, onCopy, onReset }: {
       <div className="result-heading" role="status">
         <span className="result-check"><Check size={24}/></span>
         <div>
-          <h2>{isText ? "متن آمادهٔ دریافت است" : "فایل‌ها با موفقیت ارسال شدند!"}</h2>
-          <p>لینک را بفرستید تا گیرنده بتواند آن را باز کند.</p>
+          <h2 ref={resultHeading} tabIndex={-1}>{isText ? "متن آمادهٔ دریافت است" : "فایل‌ها با موفقیت ارسال شدند!"}</h2>
         </div>
       </div>
-      <div className="share-url">
-        <Link2 size={17}/>
-        <input value={url} readOnly dir="ltr" aria-label="لینک دریافت" onFocus={(event) => event.target.select()}/>
+      <TransferCode
+        code={transfer.code}
+        label="کد دریافت"
+        instructions="این کد را به گیرنده بدهید."
+        caption="اعتبار تا ۲۴ ساعت"
+        onCopy={onCopy}
+      />
+      <div className="share-url" role="group" aria-label="لینک دریافت">
+        <Link2 size={17} aria-hidden="true"/>
+        <span className="share-url-value" dir="ltr" title={url}>{url}</span>
       </div>
       <div className="share-actions">
         <button className="button button-outline" onClick={() => onCopy(url)}><Copy size={16}/>کپی لینک دریافت</button>
-        <button className="button button-primary" onClick={share}><Share2 size={17}/>اشتراک‌گذاری لینک</button>
+        <button className="button button-outline" onClick={share}><Share2 size={17}/>اشتراک‌گذاری لینک</button>
       </div>
-      <div className="share-code-card">
-        <div><span>کد دریافت</span><b className="share-code" dir="ltr">{transfer.code.slice(0, 3)} {transfer.code.slice(3)}</b></div>
-        <button className="icon-button" aria-label="کپی کد دریافت" onClick={() => onCopy(transfer.code)}><Copy size={16}/></button>
-      </div>
-      <button className="text-button new-transfer-button" onClick={onReset}>انتقال جدید<ArrowLeft size={16}/></button>
+      <button type="button" className="button new-transfer-button" onClick={onReset}><Plus size={18} aria-hidden="true"/>{isText ? "ارسال متن جدید" : "انتقال جدید"}</button>
     </div>
   );
 }

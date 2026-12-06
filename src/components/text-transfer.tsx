@@ -1,16 +1,20 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Copy, LoaderCircle, Send } from "lucide-react";
-import { api, copyText } from "@/lib/client";
+import { LoaderCircle, Send } from "lucide-react";
+import { api } from "@/lib/client";
 import type { Transfer } from "@/lib/shared";
+import { TransferSuccess } from "@/components/transfer-downloads";
 
-export default function TextTransfer() {
+export default function TextTransfer({ origin, onCopy, onComplete }: {
+  origin: string;
+  onCopy: (value: string) => void;
+  onComplete: (transfer: Transfer) => void;
+}) {
   const [text, setText] = useState("");
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,6 +38,7 @@ export default function TextTransfer() {
       });
 
       setTransfer(result);
+      onComplete(result);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -45,66 +50,18 @@ export default function TextTransfer() {
     }
   }
 
-  async function copyCode() {
-    if (!transfer) return;
-
-    try {
-      await copyText(transfer.code);
-      setCopied(true);
-    } catch {
-      setError("کپی کد انجام نشد.");
-    }
-  }
-
   function reset() {
     setText("");
     setTransfer(null);
-    setCopied(false);
     setError("");
   }
 
   if (transfer) {
-    return (
-      <div style={{ textAlign: "center", padding: 20 }}>
-        <h3>متن آماده دریافت است</h3>
-        <p>این کد را در دستگاه دیگر وارد کنید.</p>
-
-        <h1
-          dir="ltr"
-          style={{
-            fontSize: 36,
-            letterSpacing: 6,
-            margin: "24px 0",
-          }}
-        >
-          {transfer.code}
-        </h1>
-
-        <button
-          className="button button-primary"
-          onClick={copyCode}
-        >
-          {copied ? <Check size={17} /> : <Copy size={17} />}
-          {copied ? "کپی شد" : "کپی کد"}
-        </button>
-
-        <p style={{ marginTop: 16 }}>
-          اعتبار کد: ۲۴ ساعت
-        </p>
-
-        <button
-          className="button button-outline"
-          onClick={reset}
-          style={{ marginTop: 12 }}
-        >
-          ارسال متن جدید
-        </button>
-      </div>
-    );
+    return <TransferSuccess transfer={transfer} origin={origin} onCopy={onCopy} onReset={reset}/>;
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="text-composer" onSubmit={submit}>
       <label className="form-label" htmlFor="transfer-text">
         متن موردنظر
       </label>
@@ -112,21 +69,21 @@ export default function TextTransfer() {
       <textarea
         id="transfer-text"
         className="form-textarea"
-        rows={8}
+        rows={4}
         maxLength={20000}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="متن خود را اینجا بنویسید یا جای‌گذاری کنید..."
-        dir="auto"
+        placeholder="متن را بنویسید یا بچسبانید…"
+        dir={text ? "auto" : "rtl"}
         required
       />
 
-      <div className="character-count">
-        {text.length.toLocaleString("fa-IR")} / ۲۰۰۰۰
+      <div className="character-count" dir="ltr">
+        {text.length.toLocaleString("fa-IR")} / {(20000).toLocaleString("fa-IR")}
       </div>
 
       {error && (
-        <p role="alert" style={{ color: "crimson" }}>
+        <p className="inline-error" role="alert">
           {error}
         </p>
       )}

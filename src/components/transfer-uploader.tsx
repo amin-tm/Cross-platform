@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, CircleAlert, FilePlus2, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, CircleAlert, FilePlus2, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
 import { api, createTransfer, RESUMABLE_CHUNK_SIZE, uploadFile, type UploadAttempt, type UploadPhase } from "@/lib/client";
 import { formatSize, MAX_FILE_COUNT, MAX_TRANSFER_SIZE, type Transfer } from "@/lib/shared";
 import { FileGlyph, UploadIllustration } from "@/components/ui";
@@ -10,7 +10,6 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [activeFile, setActiveFile] = useState("");
   const [phase, setPhase] = useState<UploadPhase>("preparing");
   const attempts = useRef(new Map<number, UploadAttempt>());
@@ -76,7 +75,7 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
   }, [uploading]);
 
   function addFiles(incoming: FileList | File[]) {
-    if (hasStarted) return;
+    if (hasStarted || aborter.current) return;
     setError("");
     const additions = Array.from(incoming).filter((file) => !files.some((existing) => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified));
     const next = [...files, ...additions];
@@ -85,14 +84,15 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
     setFiles(next);
   }
   async function startUpload() {
-    if (!files.length || uploading) return;
+    if (!files.length || aborter.current) return;
     setError("");
     setUploading(true);
-    setPhase("preparing");
+    setPhase(hasStarted ? "resuming" : "preparing");
     setSpeed(0);
+    let displayedBytes = uploadedBytes;
     let speedSample = {
       time: performance.now(),
-      bytes: 0,
+      bytes: displayedBytes,
     };
     const controller = new AbortController();
     aborter.current = controller;
@@ -106,7 +106,8 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
         if (next) phases.set(index, next);
         else phases.delete(index);
         const current = [...phases.values()];
-        setPhase(current.includes("uploading") ? "uploading" : current.includes("preparing") ? "preparing" : "verifying");
+        const phase = (["uploading", "resuming", "preparing"] as const).find((candidate) => current.includes(candidate));
+        setPhase(phase ?? "verifying");
       };
 
       let completedBytes = 0;
@@ -120,8 +121,12 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
         loadedPerFile.forEach((v) => (inFlight += v));
         const currentBytes = completedBytes + inFlight;
 
-        setUploadedBytes(currentBytes);
-        setProgress(total > 0 ? Math.min(99, Math.round((currentBytes / total) * 100)) : 0);
+        if (currentBytes < displayedBytes) {
+          setSpeed(0);
+          return;
+        }
+        displayedBytes = currentBytes;
+        setUploadedBytes(displayedBytes);
 
         const now = performance.now();
         const elapsed = (now - speedSample.time) / 1000;
@@ -167,17 +172,24 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
       }
       setPhase("verifying");
       const result = await api<Transfer>(`/api/transfers/${uploadCode.current}/complete`, { method: "POST", signal: controller.signal });
-      setProgress(100);
       onComplete(result);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") setError("ارسال متوقف شد. برای ادامه، دکمهٔ «ادامه ارسال» را بزنید.");
       else setError(cause instanceof Error ? cause.message : "ارسال کامل نشد. دوباره تلاش کنید.");
     } finally {
+      aborter.current = null;
       setUploading(false);
     }
   }
 
-  const phaseLabel = phase === "preparing" ? "در حال آماده‌سازی فایل…" : phase === "verifying" ? "در حال تأیید فایل…" : "در حال ارسال…";
+  const phaseLabel = {
+    preparing: "در حال آماده‌سازی فایل…",
+    uploading: "در حال ارسال…",
+    resuming: "در حال بررسی ادامهٔ ارسال…",
+    verifying: "در حال تأیید فایل…",
+  }[phase];
+  const progress = total > 0 ? Math.min(99, Math.floor((uploadedBytes / total) * 100)) : 0;
+  const canEditFiles = !hasStarted && !uploading;
   const fileCount = files.length.toLocaleString("fa-IR");
   const remaining = Math.max(0, total - uploadedBytes);
   return (
@@ -188,14 +200,14 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
       }}/>
       <div
         className={`upload-dropzone ${dragging ? "is-dragging" : ""} ${files.length ? "has-files" : ""}`}
-        onDragOver={(event) => { event.preventDefault(); if (!hasStarted) setDragging(true); }}
+        onDragOver={(event) => { event.preventDefault(); if (canEditFiles) setDragging(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
         onDrop={(event) => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }}
       >
         {!files.length ? (
           <div className="dropzone-content">
             <UploadIllustration/>
-            <h3><span className="upload-pointer-heading">{dragging ? "فایل را رها کنید" : "فایل‌ها را اینجا رها کنید"}</span><span className="upload-touch-heading">فایل‌ها را برای ارسال انتخاب کنید</span></h3>
+            <h3><span className="upload-pointer-heading">{dragging ? "فایل را رها کنید" : "یا فایل‌ها را بکشید و اینجا رها کنید."}</span><span className="upload-touch-heading">فایل‌ها را برای ارسال انتخاب کنید</span></h3>
             <button className="button button-primary select-file-button" onClick={() => input.current?.click()}><Plus size={19}/>انتخاب فایل‌ها</button>
             <div className="upload-limits"><span>تا ۲ گیگابایت در هر انتقال</span></div>
           </div>
@@ -203,7 +215,10 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
           <div className="selected-files">
             <div className="selected-header">
               <span><FilePlus2 size={18}/>{fileCount} فایل انتخاب شد</span>
-              {!hasStarted && <button className="text-button add-file-button" onClick={() => input.current?.click()}><Plus size={17}/>افزودن فایل</button>}
+              {canEditFiles && <div className="selected-header-actions">
+                <button type="button" className="text-button add-file-button" onClick={() => input.current?.click()}><Plus size={17}/>افزودن فایل</button>
+                <button type="button" className="transfer-back" aria-label="بازگشت به انتخاب فایل" onClick={() => { setFiles([]); setError(""); }}><ArrowRight size={15} aria-hidden="true"/></button>
+              </div>}
             </div>
             <ul className="upload-file-list">
               {files.map((file, index) => (
@@ -211,7 +226,7 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
                   <FileGlyph name={file.name}/>
                   <div className="file-details"><b dir="auto">{file.name}</b><span dir="ltr">{formatSize(file.size)}</span></div>
                   {completed.has(index) ? <Check size={19} className="success-icon" aria-label="ارسال شد"/> :
-                    !hasStarted ? <button className="icon-button remove-file-button" aria-label={`حذف ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={17}/></button> :
+                    canEditFiles ? <button className="icon-button remove-file-button" aria-label={`حذف ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={17}/></button> :
                     <span className="file-waiting-dot" aria-label="در صف ارسال"/>}
                 </li>
               ))}

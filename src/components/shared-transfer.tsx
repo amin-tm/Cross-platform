@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, CircleAlert, Copy, LoaderCircle, Monitor, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleAlert, Copy, LoaderCircle, Monitor, Plus, ShieldCheck } from "lucide-react";
 import { api, copyText } from "@/lib/client";
-import type { Transfer } from "@/lib/shared";
+import { toPersianDigits, type Transfer } from "@/lib/shared";
 import { Brand } from "@/components/ui";
 import TransferUploader from "@/components/transfer-uploader";
 import { TransferDownloads } from "@/components/transfer-downloads";
@@ -53,7 +53,7 @@ export default function SharedTransfer({ code }: { code: string }) {
       await copyText(transfer.textContent);
       setCopyStatus("متن کپی شد.");
     } catch {
-      setCopyStatus("کپی انجام نشد. متن را انتخاب و دستی کپی کنید.");
+      setCopyStatus("کپی انجام نشد. دوباره تلاش کنید.");
     }
   }
 
@@ -61,13 +61,13 @@ export default function SharedTransfer({ code }: { code: string }) {
     <div className={`shared-page transfer-link-page ${sending ? "transfer-link-send" : ""}`}>
       <header className="shared-header">
         <Link href="/" aria-label="صفحه اصلی پُل"><Brand compact/></Link>
-        <Link className="shared-back" href="/">صفحهٔ اصلی<ArrowLeft size={16}/></Link>
+        <Link className="shared-back transfer-back" href="/" aria-label="بازگشت به صفحهٔ اصلی"><ArrowRight size={15} aria-hidden="true"/><span>بازگشت</span></Link>
       </header>
       <main className="shared-main">
         <div className="shared-intro">
           <div className="link-screen-icon">{sending || sent ? <Monitor size={25}/> : <ShieldCheck size={25}/>}</div>
           <h1>{sent ? "ارسال به کامپیوتر کامل شد" : sending ? "ارسال به کامپیوتر" : isText ? "دریافت متن" : "دریافت فایل"}</h1>
-          {sending && <p>فایل‌های این گوشی را برای دستگاه مقصد بفرستید.</p>}
+          {sending && <p>فایل‌ها را برای کامپیوتر انتخاب کنید.</p>}
         </div>
         <section className="shared-card" aria-label={sending ? "ارسال فایل" : "نتیجهٔ انتقال"}>
           {error && !transfer ? (
@@ -76,7 +76,7 @@ export default function SharedTransfer({ code }: { code: string }) {
               <h2>این اتصال در دسترس نیست</h2>
               <p role="alert">{error}</p>
               <button className="button button-outline" onClick={() => setRetry((current) => current + 1)}>تلاش مجدد</button>
-              <Link className="text-button" href="/">ورود با کد دیگر<ArrowLeft size={16}/></Link>
+              <Link className="transfer-back" href="/"><ArrowRight size={15} aria-hidden="true"/><span>کد دیگر</span></Link>
             </div>
           ) : !transfer ? (
             <div className="shared-loading" role="status"><LoaderCircle size={30} className="spin"/><p>در حال بررسی کد اتصال…</p></div>
@@ -85,21 +85,21 @@ export default function SharedTransfer({ code }: { code: string }) {
               <span><CheckCircle2 size={42}/></span>
               <h2>فایل‌ها به مقصد رسیدند</h2>
               <p>{transfer.fileCount.toLocaleString("fa-IR")} فایل روی کامپیوتر آمادهٔ دانلود است.</p>
-              <Link className="button button-primary" href="/">انتقال جدید<ArrowLeft size={16}/></Link>
+              <Link className="button new-transfer-button" href="/"><Plus size={18} aria-hidden="true"/>انتقال جدید</Link>
             </div>
           ) : sending ? (
             <>
               <div className="shared-card-heading">
                 <span className="live-dot"/>
                 <span>به دستگاه مقصد متصل هستید</span>
-                <b dir="ltr">{code}</b>
+                <b dir="ltr">{toPersianDigits(code)}</b>
               </div>
               <TransferUploader roomCode={code} onComplete={(item) => { setTransfer(item); setSent(true); }}/>
             </>
           ) : transfer.status === "ready" ? (
             isText ? (
               <div className="shared-sent">
-                <div className="received-text" dir="auto">{transfer.textContent}</div>
+                <div className="received-text" dir="auto" role="region" aria-label="متن دریافت‌شده" tabIndex={0}>{transfer.textContent}</div>
                 <button className="button button-primary" onClick={copyReceivedText}><Copy size={17}/>کپی متن</button>
                 {copyStatus && <p role="status">{copyStatus}</p>}
               </div>
