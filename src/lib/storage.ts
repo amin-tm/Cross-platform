@@ -68,10 +68,17 @@ export async function deleteStoredFiles(transferId: string, fileIds: string[]) {
   if (error) throw new Error(error.message);
 }
 
-export async function statStoredFile(transferId: string, fileId: string) {
-  const { data, error } = await supabaseAdmin().storage
-    .from(STORAGE_BUCKET)
-    .list(transferId, { limit: 1000, search: fileId });
-  if (error) throw new Error(error.message);
-  return data?.find((item) => item.name === fileId) || null;
+export async function getStoredFileSize(transferId: string, fileId: string) {
+  const bucket = supabaseAdmin().storage.from(STORAGE_BUCKET);
+  const { data, error } = await bucket.info(storagePath(transferId, fileId));
+  const size = data?.size ?? data?.metadata?.size;
+  if (typeof size === "number") return size;
+  if (error && "code" in error && error.code === "NoSuchKey") return null;
+  if (error && error.status !== 404 && error.status !== 405 && error.status !== 501) throw error;
+
+  // Keep verification working with Storage versions that lack a usable info endpoint.
+  const listed = await bucket.list(transferId, { limit: 1000, search: fileId });
+  if (listed.error) throw listed.error;
+  const listedSize = listed.data?.find((file) => file.name === fileId)?.metadata?.size;
+  return typeof listedSize === "number" ? listedSize : null;
 }

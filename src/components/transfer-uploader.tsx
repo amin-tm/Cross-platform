@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, Check, CircleAlert, FilePlus2, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
-import { api, createTransfer, RESUMABLE_CHUNK_SIZE, uploadFile, type UploadAttempt, type UploadPhase } from "@/lib/client";
+import { api, createTransfer, finishUploadedFile, preloadResumableUpload, RESUMABLE_CHUNK_SIZE, uploadFileData, type UploadAttempt, type UploadPhase } from "@/lib/client";
 import { formatSize, MAX_FILE_COUNT, MAX_TRANSFER_SIZE, type Transfer } from "@/lib/shared";
 import { FileGlyph, UploadIllustration } from "@/components/ui";
 
@@ -25,6 +25,9 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
 
 
   useEffect(() => () => aborter.current?.abort(), []);
+  useEffect(() => {
+    if (files.some((file) => file.size > RESUMABLE_CHUNK_SIZE)) preloadResumableUpload();
+  }, [files]);
 
   // POL_NATIVE_SHARE: Receive Android content URIs through a WebView-only stream endpoint.
   useEffect(() => {
@@ -100,7 +103,6 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
       if (!uploadCode.current) uploadCode.current = (await createTransfer("send", false, controller.signal)).code;
       setHasStarted(true);
 
-      const concurrency = files.some((file) => file.size > RESUMABLE_CHUNK_SIZE) ? 1 : 3;
       const phases = new Map<number, UploadPhase>();
       const updatePhase = (index: number, next?: UploadPhase) => {
         if (next) phases.set(index, next);
@@ -115,6 +117,7 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
 
       const loadedPerFile = new Map<number, number>();
       const queue = files.map((_, i) => i).filter((i) => !completed.has(i));
+      const concurrency = queue.some((index) => files[index].size > RESUMABLE_CHUNK_SIZE) ? 2 : 3;
 
       const updateProgress = () => {
         let inFlight = 0;
@@ -136,40 +139,49 @@ export default function TransferUploader({ roomCode, onComplete, onBusyChange }:
         }
       };
 
-      const worker = async () => {
-        while (queue.length > 0) {
-          if (controller.signal.aborted) throw new DOMException("توقف", "AbortError");
-          const index = queue.shift()!;
-          const file = files[index];
-          setActiveFile(file.name);
+      let firstFailure: { cause: unknown } | undefined;
+      const stopWorkers = (cause: unknown) => {
+        firstFailure ??= { cause };
+        controller.abort();
+      };
 
-          loadedPerFile.set(index, 0);
-          try {
+      const worker = async () => {
+        // Each worker can send the next file while the previous file is being verified.
+        let verification: Promise<void> | undefined;
+        try {
+          while (queue.length > 0 && !controller.signal.aborted) {
+            const index = queue.shift()!;
+            const file = files[index];
+            setActiveFile(file.name);
             const attempt = attempts.current.get(index) ?? {};
             attempts.current.set(index, attempt);
-            await uploadFile(file, uploadCode.current, attempt, (loaded) => {
+            const fileId = await uploadFileData(file, uploadCode.current, attempt, (loaded) => {
               loadedPerFile.set(index, loaded);
               updateProgress();
             }, (next) => updatePhase(index, next), controller.signal);
-          } finally {
-            loadedPerFile.delete(index);
-            updatePhase(index);
-          }
 
-          completedBytes += file.size;
-          setCompleted((previous) => new Set(previous).add(index));
-          updateProgress();
+            updatePhase(index, "verifying");
+            await verification;
+            if (controller.signal.aborted) break;
+            verification = finishUploadedFile(uploadCode.current, fileId, controller.signal).then(() => {
+              loadedPerFile.delete(index);
+              updatePhase(index);
+              completedBytes += file.size;
+              setCompleted((previous) => new Set(previous).add(index));
+              updateProgress();
+            }).catch(stopWorkers);
+          }
+        } catch (cause) {
+          stopWorkers(cause);
+        } finally {
+          await verification;
         }
       };
 
       const workers = Array.from({ length: Math.min(concurrency, queue.length) }, worker);
-      try {
-        await Promise.all(workers);
-      } catch (error) {
-        controller.abort();
-        await Promise.allSettled(workers);
-        throw error;
-      }
+      await Promise.all(workers);
+      if (firstFailure) throw firstFailure.cause;
+      if (controller.signal.aborted) throw new DOMException("توقف", "AbortError");
       setPhase("verifying");
       const result = await api<Transfer>(`/api/transfers/${uploadCode.current}/complete`, { method: "POST", signal: controller.signal });
       onComplete(result);

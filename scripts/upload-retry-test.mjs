@@ -77,8 +77,17 @@ try {
     assert.equal(route.request().method(), "POST");
     assert.equal(route.request().headers()["x-signature"], "test-signature");
     assert.equal(Number(route.request().headers()["upload-length"]), size);
+    const bytes = route.request().postDataBuffer().length;
+    assert.equal(bytes, chunkSize);
     sessions++;
-    await route.fulfill({ status: 201, headers: { location: "/test-tus/session", "Tus-Resumable": "1.0.0" } });
+    await firstChunkResponse.promise;
+    writes.push(bytes);
+    offset += bytes;
+    await route.fulfill({ status: 201, headers: {
+      location: "/test-tus/session",
+      "Tus-Resumable": "1.0.0",
+      "Upload-Offset": String(offset),
+    } });
   });
   await page.route("**/test-tus/session", async (route) => {
     const request = route.request();
@@ -96,7 +105,6 @@ try {
       return;
     }
     const bytes = request.postDataBuffer().length;
-    if (offset === 0) await firstChunkResponse.promise;
     writes.push(bytes);
     offset += bytes;
     await route.fulfill({ status: 204, headers: { ...headers, "Upload-Offset": String(offset) } });

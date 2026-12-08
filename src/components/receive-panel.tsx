@@ -42,7 +42,7 @@ export default function ReceivePanel() {
       } finally {
         inFlight = false;
       }
-    }, 4000);
+    }, 2000);
 
     return () => { controller.abort(); clearInterval(timer); };
   }, [pendingCode]);
@@ -124,7 +124,7 @@ export default function ReceivePanel() {
             </button>
           </div>
         ) : (
-          <TransferDownloads transfer={transfer} />
+          <TransferDownloads transfer={transfer} autoDownload />
         )}
 
         {error && (

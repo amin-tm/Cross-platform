@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { transferFiles, transfers } from "@/db/schema";
 import { MAX_FILE_COUNT, MAX_TRANSFER_SIZE } from "@/lib/shared";
 import { apiError, ensureBucket, findTransfer, getVisitor, rateLimited } from "@/lib/transfer-server";
-import { createUploadTicket, isStorageConfigured, statStoredFile } from "@/lib/storage";
+import { createUploadTicket, getStoredFileSize, isStorageConfigured } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -38,9 +38,13 @@ async function beginUpload(request: Request, code: string) {
     return apiError("این لینک برای دریافت فایل است، نه ارسال. برای فرستادن فایل از گوشی به مقصد، صفحهٔ اصلی پُل را روی مقصد باز کنید و QR بخش «از گوشی به این دستگاه» را با گوشی اسکن کنید.", 409);
   }
   if (transfer.kind === "inbox" && !transfer.contributorId) {
-    await db.update(transfers).set({ contributorId: visitor }).where(and(eq(transfers.id, transfer.id), isNull(transfers.contributorId)));
-    transfer = await findTransfer(code);
-    if (!transfer || transfer.status !== "pending") return apiError("این انتقال آمادهٔ دریافت فایل نیست.", 409);
+    const [claimed] = await db.update(transfers).set({ contributorId: visitor })
+      .where(and(eq(transfers.id, transfer.id), eq(transfers.status, "pending"), isNull(transfers.contributorId)))
+      .returning();
+    transfer = claimed ?? await findTransfer(code);
+    if (!transfer || transfer.status !== "pending" || transfer.expiresAt.getTime() <= Date.now()) {
+      return apiError("این انتقال آمادهٔ دریافت فایل نیست.", 409);
+    }
   }
   if (transfer.kind === "inbox" && transfer.contributorId !== visitor) {
     return apiError("این کد قبلاً به دستگاه دیگری متصل شده است. در مقصد «دریافت جدید» را بزنید تا کد تازه بسازید.", 409);
@@ -63,25 +67,33 @@ async function finishUpload(request: Request, code: string) {
   catch { return apiError("درخواست معتبر نیست."); }
   const fileId = typeof payload?.fileId === "string" ? payload.fileId : "";
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(fileId)) return apiError("شناسهٔ فایل مشخص نیست.");
-  const transfer = await findTransfer(code);
-  if (!transfer) return apiError("این انتقال آمادهٔ ثبت فایل نیست.", 409);
+  if (!/^\d{6}$/.test(code)) return apiError("این انتقال آمادهٔ ثبت فایل نیست.", 409);
+  const [transfer] = await db.select({
+    id: transfers.id,
+    status: transfers.status,
+    kind: transfers.kind,
+    ownerId: transfers.ownerId,
+    contributorId: transfers.contributorId,
+    expiresAt: transfers.expiresAt,
+    file: { id: transferFiles.id, storageName: transferFiles.storageName, size: transferFiles.size, status: transferFiles.status },
+  })
+    .from(transfers)
+    .leftJoin(transferFiles, and(eq(transferFiles.id, fileId), eq(transferFiles.transferId, transfers.id)))
+    .where(eq(transfers.code, code))
+    .limit(1);
+  if (!transfer || transfer.expiresAt.getTime() <= Date.now()) return apiError("این انتقال آمادهٔ ثبت فایل نیست.", 409);
   const visitor = await getVisitor();
   const permitted = transfer.kind === "inbox" ? transfer.contributorId === visitor : transfer.ownerId === visitor;
   if (!visitor || !permitted) return apiError("اجازهٔ ثبت این فایل را ندارید.", 403);
 
-  const [file] = await db
-    .select()
-    .from(transferFiles)
-    .where(and(eq(transferFiles.id, fileId), eq(transferFiles.transferId, transfer.id)))
-    .limit(1);
+  const { file } = transfer;
   if (file?.status === "ready") return Response.json({ ok: true });
   if (!file || file.status !== "uploading" || transfer.status !== "pending") {
     return apiError("این فایل قابل ثبت نیست.", 409);
   }
 
   try {
-    const stored = await statStoredFile(transfer.id, file.storageName);
-    if (!stored || stored.metadata?.size !== file.size) {
+    if (await getStoredFileSize(transfer.id, file.storageName) !== file.size) {
       return apiError("فایل کامل در فضای ذخیره‌سازی پیدا نشد. دوباره ارسال کنید.", 409);
     }
     await db.transaction(async (tx) => {

@@ -69,6 +69,11 @@ export type UploadAttempt = {
 export type UploadPhase = "preparing" | "uploading" | "resuming" | "verifying";
 
 export const RESUMABLE_CHUNK_SIZE = 6 * 1024 * 1024;
+const loadResumableClient = () => import("tus-js-client");
+
+export function preloadResumableUpload() {
+  void loadResumableClient().catch(() => undefined);
+}
 
 function uploadAborted() {
   return new DOMException("ارسال متوقف شد.", "AbortError");
@@ -83,7 +88,7 @@ async function uploadResumable(
   signal: AbortSignal,
 ) {
   if (!resumable) throw new Error("ارسال قابل‌ادامه در دسترس نیست.");
-  const { Upload } = await import("tus-js-client");
+  const { Upload } = await loadResumableClient();
   if (signal.aborted) throw uploadAborted();
 
   await new Promise<void>((resolve, reject) => {
@@ -93,6 +98,7 @@ async function uploadResumable(
       storeFingerprintForResuming: false,
       retryDelays: [0, 1000, 3000, 5000],
       chunkSize: RESUMABLE_CHUNK_SIZE,
+      uploadDataDuringCreation: true,
       headers: {
         "x-signature": token,
         ...(resumable.publishableKey ? { apikey: resumable.publishableKey } : {}),
@@ -169,7 +175,7 @@ function uploadToSupabase(file: File, signedUrl: string, onProgress: (loaded: nu
   });
 }
 
-export async function uploadFile(
+export async function uploadFileData(
   file: File,
   code: string,
   attempt: UploadAttempt,
@@ -197,11 +203,14 @@ export async function uploadFile(
     attempt.stored = true;
   }
   onProgress(file.size);
-  onPhase("verifying");
+  return ticket.id;
+}
+
+export async function finishUploadedFile(code: string, fileId: string, signal: AbortSignal) {
   await api(`/api/transfers/${code}/files?action=finish`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileId: ticket.id }),
+    body: JSON.stringify({ fileId }),
     signal,
   });
 }
